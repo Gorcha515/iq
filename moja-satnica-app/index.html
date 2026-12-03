@@ -592,10 +592,10 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
     $("exampleBanner").hidden = !isExample;
     $("quickNameBox").hidden = !!settings.name;
     $("rateLbl").textContent = nf2.format(+settings.rate || 0) + " " + settings.currency + " / h";
-    renderShifts();
-    renderDays();
-    renderLines(t);
-    updateExtractBtn();
+    // Svaki deo zasebno: greška u jednom ne sme da ostavi stare dane drugog meseca na ekranu.
+    for (const step of [renderDays, () => renderLines(t), renderShifts, updateExtractBtn]) {
+      try { step(); } catch (e) { console.error(e); }
+    }
   }
 
   function renderDays() {
@@ -1132,13 +1132,19 @@ If the person is not in the image, return matchedName null and an empty shifts a
     settingsTimer = setTimeout(() => { writeDoc("profile", { ...settings }).catch(() => {}); }, 500);
   }
 
+  let loadSeq = 0;
   async function switchMonth(m) {
+    const my = ++loadSeq;
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; if (!isExample) await flushNow(); }
+    if (my !== loadSeq) return;
     month = m; isExample = false; undoShifts = null; $("extractMsg").innerHTML = ""; $("saveState").textContent = "";
+    shifts = []; render();
     const d = await readDoc("m-" + m);
+    if (my !== loadSeq || month !== m) return;   // u međuvremenu izabran drugi mesec
     shifts = d && Array.isArray(d.shifts) ? d.shifts : [];
     render();
   }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
   async function flushNow() { try { await saveMonth(month, shifts); } catch {} }
 
   async function loadHistory() {
