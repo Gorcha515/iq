@@ -200,7 +200,7 @@ section.card { background: var(--card); border: 1px solid var(--line); border-ra
 /* Tab bar */
 nav.tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--card); border-top: 1px solid var(--line);
-  display: grid; grid-template-columns: repeat(3, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px);
 }
@@ -251,6 +251,15 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
       <p class="hint">Tapnite na dan da izmenite smenu ili dodate novu.</p>
     </section>
 
+    <section class="card" aria-labelledby="obH">
+      <div class="sec-head"><h2 id="obH">Obračun</h2><span class="label" id="rateLbl"></span></div>
+      <div class="lines" id="lines"></div>
+      <p class="hint">Ako je satnica neto, i rezultat je neto. Pauza se odbija od osnovnih sati, dodaci se računaju na stvarno vreme u smeni.</p>
+    </section>
+  </main>
+
+  <!-- ===== Unos ===== -->
+  <main id="view-unos" class="wrap" hidden>
     <section class="card" aria-labelledby="upH">
       <div class="sec-head"><h2 id="upH">Učitaj raspored</h2><span class="label">Slika ili snimak ekrana</span></div>
       <div class="field" id="quickNameBox" hidden>
@@ -308,12 +317,6 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
       </div>
       <p class="hint">Tapnite na dan da promenite datum. Smenu i vreme menjate direktno u redu. Sve se odmah sačuva.</p>
       <div class="shifts" id="shifts"></div>
-    </section>
-
-    <section class="card" aria-labelledby="obH">
-      <div class="sec-head"><h2 id="obH">Obračun</h2><span class="label" id="rateLbl"></span></div>
-      <div class="lines" id="lines"></div>
-      <p class="hint">Ako je satnica neto, i rezultat je neto. Pauza se odbija od osnovnih sati, dodaci se računaju na stvarno vreme u smeni.</p>
     </section>
   </main>
 
@@ -407,13 +410,16 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
 
 <nav class="tabs" role="tablist" aria-label="Glavni meni">
   <button type="button" role="tab" data-view="obracun" aria-selected="true">
-    <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Obračun
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Mesec
   </button>
-  <button type="button" role="tab" data-view="podesavanja" aria-selected="false">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Podešavanja
+  <button type="button" role="tab" data-view="unos" aria-selected="false">
+    <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>Unos
   </button>
   <button type="button" role="tab" data-view="istorija" aria-selected="false">
     <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Istorija
+  </button>
+  <button type="button" role="tab" data-view="podesavanja" aria-selected="false">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Podešavanja
   </button>
 </nav>
 
@@ -618,13 +624,13 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
         work++; mins += m;
         b.addEventListener("click", () => {
           const el = document.getElementById("row-" + list[0].id);
-          if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); }
+          if (el) showView("unos", () => { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); });
         });
       } else {
         ds.className = "ds off"; ds.textContent = date < today ? "slobodan" : "—"; dh.textContent = "";
         b.addEventListener("click", () => {
           setAddDate(date); syncAddTimes();
-          $("addCard").scrollIntoView({ behavior: "smooth", block: "start" });
+          showView("unos", () => $("addCard").scrollIntoView({ behavior: "smooth", block: "start" }));
         });
       }
       if (autoHoliday(date)) ds.textContent += " · " + autoHoliday(date);
@@ -850,11 +856,15 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
     say("Dodato: " + DAYS[dow(d)] + " " + d.slice(8) + "." + d.slice(5, 7) + ". " + label + (start ? " " + start + "–" + end : "") + ".", "ok");
     setAddDate(addDays(d, 1)); syncAddTimes();
   });
+  function showView(v, then) {
+    document.querySelector('nav.tabs button[data-view="' + v + '"]').click();
+    if (then) setTimeout(then, 60);
+  }
   function rid() { return Math.random().toString(36).slice(2, 10); }
 
   document.querySelectorAll("nav.tabs button").forEach((b) => b.addEventListener("click", () => {
     document.querySelectorAll("nav.tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-    ["obracun", "podesavanja", "istorija"].forEach((v) => { $("view-" + v).hidden = v !== b.dataset.view; });
+    ["obracun", "unos", "podesavanja", "istorija"].forEach((v) => { $("view-" + v).hidden = v !== b.dataset.view; });
     if (b.dataset.view === "istorija") loadHistory();
     window.scrollTo(0, 0);
   }));
