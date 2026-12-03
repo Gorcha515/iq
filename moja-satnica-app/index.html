@@ -154,6 +154,19 @@ section.card { background: var(--card); border: 1px solid var(--line); border-ra
 .hol-toggle { display: inline-flex; gap: 4px; align-items: center; font-size: .78rem; color: var(--muted); }
 .empty { text-align: center; color: var(--muted); padding: 18px 8px; }
 
+/* Dani u mesecu */
+.days { display: flex; flex-direction: column; }
+.dayrow { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 6.4em 1fr auto; gap: 10px; padding: 7px 6px; border-top: 1px solid var(--line); cursor: pointer; align-items: baseline; border-radius: 6px; }
+.dayrow:first-child { border-top: 0; }
+.dayrow:focus-visible { outline: 2px solid var(--accent); }
+.dayrow .dl { font-family: var(--mono); font-size: .85rem; white-space: nowrap; }
+.dayrow.sun .dl { color: var(--sun); }
+.dayrow .ds { min-width: 0; }
+.dayrow .ds.off { color: var(--muted); }
+.dayrow .dh { font-family: var(--mono); text-align: right; white-space: nowrap; }
+.dayrow.today { background: var(--soft); }
+.shift.flash { background: var(--soft); border-radius: 8px; }
+
 /* Breakdown */
 .lines { display: flex; flex-direction: column; }
 .line { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding-block: 7px; border-bottom: 1px dashed var(--line); align-items: baseline; }
@@ -231,6 +244,12 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
       <span>Ovo su primer smene da vidite kako obračun izgleda. Nisu vaši podaci.</span>
       <button class="btn small ghost" type="button" id="clearExample">Obriši primer</button>
     </div>
+
+    <section class="card" aria-labelledby="dnH">
+      <div class="sec-head"><h2 id="dnH">Dani u mesecu</h2><span class="label" id="dnSum"></span></div>
+      <div class="days" id="days"></div>
+      <p class="hint">Tapnite na dan da izmenite smenu ili dodate novu.</p>
+    </section>
 
     <section class="card" aria-labelledby="upH">
       <div class="sec-head"><h2 id="upH">Učitaj raspored</h2><span class="label">Slika ili snimak ekrana</span></div>
@@ -490,6 +509,8 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
   }
 
   // ---------- calculation ----------
+  // "Sl.dani", "slobodan"… bez vremena: slobodan dan, ne smena.
+  function isOff(s) { return s.type === "rad" && !s.start && !s.end && /^(sl|slob|odmor dan)/.test(norm(s.code)); }
   function calcShift(s) {
     const r = { minutes: 0, night: 0, sunday: 0, holiday: 0, paid: 0, pay: 0, valid: true, kind: s.type };
     const rate = +settings.rate || 0;
@@ -500,7 +521,7 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
       r.pay = h * rate * (pct || 0) / 100;
       return r;
     }
-    if (s.type === "slobodno") return r;
+    if (s.type === "slobodno" || isOff(s)) return r;
     const st = toMin(s.start); let en = toMin(s.end);
     if (st === null || en === null || !s.date) { r.valid = false; return r; }
     if (en <= st) en += 1440;
@@ -566,8 +587,50 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
     $("quickNameBox").hidden = !!settings.name;
     $("rateLbl").textContent = nf2.format(+settings.rate || 0) + " " + settings.currency + " / h";
     renderShifts();
+    renderDays();
     renderLines(t);
     updateExtractBtn();
+  }
+
+  function renderDays() {
+    const box = $("days"); box.innerHTML = "";
+    const [y, mo] = month.split("-").map(Number);
+    const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    const now = new Date(), today = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+    let work = 0, mins = 0;
+    for (let d = 1; d <= last; d++) {
+      const date = month + "-" + pad(d);
+      const list = shifts.filter((s) => s.date === date && !isOff(s) && s.type !== "slobodno");
+      const b = document.createElement("button"); b.type = "button"; b.className = "dayrow";
+      if (dow(date) === 0 || autoHoliday(date)) b.classList.add("sun");
+      if (date === today) b.classList.add("today");
+      const dl = document.createElement("span"); dl.className = "dl"; dl.textContent = DAYS[dow(date)] + " " + pad(d) + "." + pad(mo) + ".";
+      const ds = document.createElement("span"); ds.className = "ds";
+      const dh = document.createElement("span"); dh.className = "dh";
+      if (list.length) {
+        let m = 0;
+        ds.textContent = list.map((s) => {
+          const r = calcShift(s); m += r.paid;
+          const name = s.type === "godisnji" ? "Godišnji odmor" : s.type === "bolovanje" ? "Bolovanje" : (s.code || "Smena");
+          return name + (s.type === "rad" && s.start && s.end ? " " + s.start + "–" + s.end : "");
+        }).join(", ");
+        dh.textContent = m ? hrs(m) : "—";
+        work++; mins += m;
+        b.addEventListener("click", () => {
+          const el = document.getElementById("row-" + list[0].id);
+          if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); }
+        });
+      } else {
+        ds.className = "ds off"; ds.textContent = date < today ? "slobodan" : "—"; dh.textContent = "";
+        b.addEventListener("click", () => {
+          setAddDate(date); syncAddTimes();
+          $("addCard").scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+      if (autoHoliday(date)) ds.textContent += " · " + autoHoliday(date);
+      b.append(dl, ds, dh); box.append(b);
+    }
+    $("dnSum").textContent = work + " dana · " + hrs(mins);
   }
 
   function renderShifts() {
@@ -583,7 +646,7 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
 
   function shiftRow(s) {
     const r = calcShift(s);
-    const row = document.createElement("div"); row.className = "shift";
+    const row = document.createElement("div"); row.className = "shift"; row.id = "row-" + s.id;
     const day = document.createElement("div"); day.className = "day";
     const valid = s.date && /^\d{4}-\d{2}-\d{2}$/.test(s.date);
     const hol = valid && isHolidayFor(s, s.date);
@@ -710,9 +773,9 @@ nav.tabs button[aria-selected="true"] { color: var(--accent); }
       l.append(a, b, c); box.append(l);
     };
     add("Redovan rad", hrs(t.work) + " × " + nf2.format(rate), money(t.base));
-    if (t.night) add("Noćni rad +" + settings.nightPct + "%", hrs(t.night), money(t.nightPay));
+    if (t.night && +settings.nightPct) add("Noćni rad +" + settings.nightPct + "%", hrs(t.night), money(t.nightPay));
     if (t.sunday && +settings.sundayPct) add("Nedelja +" + settings.sundayPct + "%", hrs(t.sunday), money(t.sunPay));
-    if (t.holiday) add("Praznik +" + settings.holidayPct + "%", hrs(t.holiday), money(t.holPay));
+    if (t.holiday && +settings.holidayPct) add("Praznik +" + settings.holidayPct + "%", hrs(t.holiday), money(t.holPay));
     if (t.go) add("Godišnji odmor " + settings.goPct + "%", hrs(t.go), money(t.goPay));
     if (t.sick) add("Bolovanje " + settings.sickPct + "%", hrs(t.sick), money(t.sickPay));
     if (+settings.mealPerDay) add("Topli obrok", t.days + " dana", money(t.meal));
@@ -968,6 +1031,7 @@ If the person is not in the image, return matchedName null and an empty shifts a
     const clean = [];
     for (const x of list) {
       if (!x || !isD(x.date)) continue;
+      if (!x.start && !x.end && /^(sl|slob)/.test(norm(x.code))) continue;
       const type = ["rad", "godisnji", "bolovanje"].includes(x.type) ? x.type : "rad";
       const s = { id: rid(), date: x.date, type, start: t(x.start), end: t(x.end), code: x.code ? String(x.code).slice(0, 24) : "", note: x.note ? String(x.note).slice(0, 60) : "", holiday: null };
       const rule = type === "rad" && s.code ? ruleFor(s.code, s.date) : null;
